@@ -21,11 +21,9 @@ This static build ships UI only. Wire a backend service to populate real data.
 - Public opinion: live scrape RealClearPolitics / RealClearPolling public pages for President Trump (overall + economy, inflation, immigration when available). No API key required. Cache results in `data/president.json` with TTL (env `PRESIDENT_CACHE_TTL_HOURS`, default 6).
 - Combine into `data/president.json` { alignment, approval, issues: { economy, inflation, immigration }, sources, updatedAt }.
 
-4. Legislator roster (server)
+4. Legislator roster
 
-- Fetch full current House (435) + Senate (100) roster from the public dataset at `https://theunitedstates.io/congress-legislators/legislators-current.json`.
-- Cache to `data/roster.json` with TTL (env `ROSTER_CACHE_TTL_HOURS`, default 12). Merge any locally computed alignment rows onto the roster when present.
-- House/Senate endpoints now serve the full roster instead of demo slices.
+- `npm run refresh:roster` downloads the current House and Senate into `data/roster.json` and rebuilds `public/data/`. An incomplete download never replaces the existing file.
 
 5. Alignment scoring (server, live optional)
 
@@ -42,6 +40,6 @@ This static build ships UI only. Wire a backend service to populate real data.
 
 7. Client wiring (public/app.js)
 
-- Replace demoData with fetches to the endpoints above; map responses into existing render functions.
+- The site reads `public/data/*.json`, written by `npm run build`. See README.md.
 
 Keep API keys (Gemini, data providers) in environment variables, not in the repo.

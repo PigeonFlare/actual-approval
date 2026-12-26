@@ -1,158 +1,62 @@
-import YAML from 'yaml';
+// Helpers for the public API. The website itself reads /data/*.json directly from the CDN;
+// these endpoints keep the same responses available to anyone else who uses them.
+import { buildIndex, votingRecord } from '../../public/lib/core.js';
 
-export async function getKVData(KV, key, type = 'json') {
-    const raw = await KV.get(key);
-    if (!raw) return null;
-
-    if (type === 'json') return JSON.parse(raw);
-    if (type === 'yaml') return YAML.parse(raw);
-    if (type === 'csv') return parseCSV(raw);
-    return raw;
+export function json(body, { status = 200, maxAge = 600 } = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': status === 200 ? `public, max-age=${maxAge}, stale-while-revalidate=86400` : 'no-store',
+      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 }
 
-function parseCSV(raw) {
-    // Remove UTF-8 BOM if present
-    const cleanRaw = raw.replace(/^\uFEFF/, '');
-    const lines = cleanRaw.trim().split(/\r?\n/);
-    const [headerLine, ...rows] = lines;
-    if (!headerLine) return [];
+/** Wrap a handler so bad methods and failures always return clean JSON, without internal details. */
+export const endpoint = (handler) => async (context) => {
+  if (!['GET', 'HEAD'].includes(context.request.method)) return json({ error: 'Method not allowed' }, { status: 405 });
+  try {
+    return await handler(context);
+  } catch (err) {
+    console.error(new URL(context.request.url).pathname, err);
+    return json({ error: 'Temporarily unavailable. Please try again.' }, { status: 503 });
+  }
+};
 
-    const headers = headerLine.split(',').map(h => h.trim());
-    return rows.map((line) => {
-        const cols = [];
-        let current = '';
-        let inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-            const char = line[i];
-            if (char === '"') inQuotes = !inQuotes;
-            else if (char === ',' && !inQuotes) {
-                cols.push(current.trim());
-                current = '';
-            } else {
-                current += char;
-            }
-        }
-        cols.push(current.trim());
-        const obj = Object.fromEntries(headers.map((h, idx) => [h, cols[idx] || '']));
+// Parsed files live for the lifetime of the worker, which is replaced on each deploy.
+const cache = new Map();
 
-        // Map popular_bills.csv headers to frontend keys if they exist
-        // Check for both exact match and case-insensitive match
-        const getVal = (keys) => {
-            for (const k of keys) {
-                if (obj[k] !== undefined) return obj[k];
-                // Case-insensitive check
-                const found = Object.keys(obj).find(key => key.toLowerCase() === k.toLowerCase());
-                if (found) return obj[found];
-            }
-            return undefined;
-        };
-
-        const billTitle = getVal(['Bill Title', 'name']);
-        const billDesc = getVal(['Short Description', 'description']);
-
-        if (billTitle || billDesc) {
-            return {
-                ...obj,
-                name: billTitle,
-                description: billDesc,
-                support_percent: parseInt(getVal(['Public Support %', 'support_percent']) || '0'),
-                source: getVal(['Source', 'source'])
-            };
-        }
-        return obj;
-    });
+function asset({ env, request }, path) {
+  if (!cache.has(path)) {
+    const load = (async () => {
+      const res = await env.ASSETS.fetch(new URL(path, request.url));
+      // The site falls back to index.html for unknown paths, so check the type as well as the status.
+      if (!res.ok || !/json/.test(res.headers.get('content-type') || '')) throw new Error(`Missing asset ${path}`);
+      return res.json();
+    })();
+    cache.set(path, load);
+    load.catch(() => cache.delete(path)); // Never remember a failure.
+  }
+  return cache.get(path);
 }
 
-export async function loadRoster(KV) {
-    const roster = await getKVData(KV, 'roster.json');
+let indexed;
+export async function getCongress(context) {
+  const data = await asset(context, '/data/congress.json');
+  if (indexed?.source !== data) indexed = { source: data, value: { ...data, index: buildIndex(data.members) } };
+  return indexed.value;
+}
 
-    // Load all data sources
-    const [votesDb, houseLive, houseStatic, senateLive, senateStatic] = await Promise.all([
-        getKVData(KV, 'votes.json'),
-        getKVData(KV, 'house_alignment_live.json') || [],
-        getKVData(KV, 'house_alignment.json') || [],
-        getKVData(KV, 'senate_alignment_live.json') || [],
-        getKVData(KV, 'senate_alignment.json') || []
-    ]);
+export const getShard = (context, prefix) => asset(context, `/data/zips/${prefix}.json`);
 
-    // Calculate alignment from votes.json
-    const calculatedAlignments = new Map();
-    if (votesDb) {
-        const classifyYes = (pos) => {
-            const val = (pos || '').toLowerCase();
-            return val === 'yes' || val === 'yea' || val === 'aye';
-        };
-
-        ['house', 'senate'].forEach(chamber => {
-            const chamberVotes = votesDb[chamber] || {};
-            for (const voteId in chamberVotes) {
-                const vote = chamberVotes[voteId];
-                const bill = vote.bill;
-                const positions = vote.positions;
-
-                for (const bioId in positions) {
-                    const pos = positions[bioId];
-                    const id = bioId.toLowerCase();
-
-                    if (!calculatedAlignments.has(id)) {
-                        calculatedAlignments.set(id, {
-                            id: bioId,
-                            votes: { yes: 0, total: 0 },
-                            flaggedVotes: []
-                        });
-                    }
-
-                    const stats = calculatedAlignments.get(id);
-                    stats.votes.total += 1;
-                    if (classifyYes(pos)) stats.votes.yes += 1;
-
-                    stats.flaggedVotes.push({
-                        question: `${bill["Bill Title"]} - ${bill["Short Description"]}`,
-                        date: bill["Last Vote Year"],
-                        position: pos
-                    });
-                }
-            }
-        });
-    }
-
-    const merge = (list, live, staticData) => {
-        const alignMap = new Map();
-
-        // 1. Start with static data
-        (staticData || []).forEach(a => {
-            if (a.id) alignMap.set(String(a.id).toLowerCase(), a);
-        });
-
-        // 2. Overlay live data (takes precedence)
-        (live || []).forEach(a => {
-            if (a.id) alignMap.set(String(a.id).toLowerCase(), a);
-        });
-
-        // 3. Overlay calculated data from votes.json (highest precedence for accuracy)
-        calculatedAlignments.forEach((val, key) => {
-            alignMap.set(key, val);
-        });
-
-        return list.map(m => {
-            const mId = String(m.id || '').toLowerCase();
-            const a = alignMap.get(mId) || {};
-            const yes = Number(a.votes?.yes || 0);
-            const total = Number(a.votes?.total || 0);
-
-            const alignment = total > 0 ? yes / total : (Number(a.alignment) || 0);
-
-            return {
-                ...m,
-                alignment,
-                votes: { yes, total },
-                flaggedVotes: a.flaggedVotes || []
-            };
-        });
-    };
-
-    return {
-        house: merge(roster?.house || [], houseLive, houseStatic),
-        senate: merge(roster?.senate || [], senateLive, senateStatic)
-    };
+export function publicMember(data, m) {
+  return {
+    id: m.id, name: m.name, party: m.party, state: m.state, chamber: m.chamber, alignment: m.alignment,
+    votes: { yes: m.yes, total: m.total },
+    flaggedVotes: votingRecord(data, m).map(({ bill, position }) => ({
+      question: `${bill.name} - ${bill.description}`, date: bill.year, position,
+    })),
+  };
 }

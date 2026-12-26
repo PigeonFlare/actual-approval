@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="system">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="description" content="Track how closely your Representatives and Senators align with broadly supported policies. Search by name or ZIP code to see their voting records on popular bills." />
   <meta name="keywords" content="congressional alignment, representative voting record, popular bills, senate votes, house votes, political accountability, vote alignment tracker" />
   <meta name="author" content="Actual Approval - Vote Alignment Tracker" />
@@ -37,7 +37,7 @@
       "description": "Track how closely your Representatives and Senators align with broadly supported policies.",
       "potentialAction": {
         "@type": "SearchAction",
-        "target": "https://actualapproval.com/?q={search_term_string}",
+        "target": "https://actualapproval.com/search?q={search_term_string}",
         "query-input": "required name=search_term_string"
       }
     },
@@ -51,294 +51,57 @@
   ]
   </script>
 
-  <meta name="theme-color" content="#0b1021" />
+  <meta name="theme-color" content="#16233f" />
   <title>Actual Approval | Track Congressional Alignment with Popular Policies</title>
+  <script src="/theme.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="preload" href="/data/congress.json" as="fetch" crossorigin />
+  <link rel="modulepreload" href="/lib/core.js" />
+  <link rel="modulepreload" href="/lib/elections.js" />
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <div class="page">
-    <header class="top-bar">
-      <div class="brand">
-        <button class="logo-button" aria-label="Go home">
-          <img src="/images/AA_logo.png" alt="Vote Alignment Tracker Logo" class="logo" />
-        </button>
-        <div class="brand-text">
-          <div class="brand-name">actualapproval.com</div>
-          <div class="brand-tag">Do your representatives align with you?</div>
-        </div>
-      </div>
-      <div class="top-actions">
-        <label class="theme-switch" aria-label="Theme toggle">
-          <span class="theme-label">Light</span>
-          <input type="checkbox" id="theme-toggle" />
-          <span class="switch-rail"><span class="switch-thumb"></span></span>
-          <span class="theme-label">Dark</span>
-        </label>
-        <a class="donation" href="https://buymeacoffee.com/pigeonflare" target="_blank" rel="noreferrer">Buy me a coffee</a>
-      </div>
-    </header>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-    <!-- Midterm Countdown Banner -->
-    <div class="countdown-banner hidden" id="countdown-banner">
-      <div class="countdown-content">
-        <div class="countdown-text">
-          <span class="countdown-label">🗳️ Midterm Elections in</span>
-          <span class="countdown-timer" id="countdown-timer">---</span>
-        </div>
-        <a href="https://vote.gov" target="_blank" rel="noreferrer" class="register-btn">Register to Vote</a>
-        <button class="countdown-close" id="countdown-close" aria-label="Dismiss banner">✕</button>
-      </div>
-    </div>
+  <section class="election-bar" id="election-bar" aria-label="Upcoming federal elections" hidden>
+    <ul class="election-list" id="election-list"></ul>
+    <a class="election-cta" href="/vote">Get ready to vote</a>
+    <button class="election-close" id="election-close" type="button" aria-label="Hide election countdowns">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </section>
 
-    <main id="app">
-      <section class="route active" data-route="home">
-        <div class="hero shell fade-in">
-          <div class="hero-copy">
-            <h1>Do your representatives align with you?</h1>
-            <p>Search by name or ZIP to see how closely your representatives align with broadly supported policies.</p>
-            <form id="search-form" class="search-form">
-              <input type="text" id="input-name" placeholder="Name" aria-label="Name" />
-              <input type="text" id="input-zip" placeholder="ZIP" aria-label="ZIP" maxlength="5" pattern="[0-9]{5}" />
-              <button type="submit">Search</button>
-            </form>
-            <div id="search-error" class="error-text" aria-live="polite"></div>
-            <div class="hero-stats">
-              <div class="stat-card" id="stat-bills-card">
-                <div class="label">Popular bills tracked</div>
-                <div class="value" id="stat-bills">—</div>
-              </div>
-              <div class="stat-card">
-                <div class="label">Average alignment</div>
-                <div class="value" id="stat-alignment">—</div>
-              </div>
-            </div>
-          </div>
-          <img class="hero-map-img" src="/images/political_map.png" alt="political map" />
-        </div>
-
-        <!-- Upcoming Bills Alert Section -->
-        <section class="alerts-section shell fade-in-delay" id="alerts-section">
-          <div class="section-header">
-            <h2>🔔 Upcoming High-Support Bills</h2>
-            <p>These bills have 65%+ public support and deserve your attention.</p>
-          </div>
-          <div class="alerts-grid" id="alerts-grid">
-            <div class="alert-placeholder">Loading upcoming bills...</div>
-          </div>
-        </section>
-
-        <section class="bills-section shell fade-in-delay" id="bills-section">
-          <div class="section-header">
-            <h2>Popular bills tracked</h2>
-            <p>High-support legislation the public backs.</p>
-          </div>
-          <div class="card bills-card">
-            <table class="bills-table" aria-label="Popular bills">
-              <thead>
-                <tr>
-                  <th scope="col">Bill</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Support</th>
-                  <th scope="col">Source</th>
-                </tr>
-              </thead>
-              <tbody id="bills-tbody">
-                <tr><td colspan="4">Loading…</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </section>
-
-      <section class="route" data-route="president">
-        <div class="section-header fade-in">
-          <h2>President</h2>
-          <p>Combines popular policy alignment, approval, and issue ratings.</p>
-        </div>
-        <div class="card president-card fade-in-delay">
-          <div class="card-header">
-            <div>
-              <div class="president-title">
-                <h3 id="president-name">Loading…</h3>
-                <span id="president-party" class="party-badge party-r">R</span>
-              </div>
-              <div class="subtext" id="president-issue" style="display: none;">Economy • Inflation • Immigration</div>
-            </div>
-            <div class="align-block">
-              <div class="align-label">Overall Alignment</div>
-              <div class="align-score" id="president-score">—</div>
-              <div class="align-change" id="president-change"></div>
-              <div class="key-votes" id="president-keyvotes">—/— executive orders</div>
-            </div>
-          </div>
-          <div class="eo-alignment-block">
-            <div class="eo-label">Executive Order Alignment</div>
-            <div class="eo-bar-container">
-              <div class="eo-bar" id="president-eo-bar" style="width: 0%"></div>
-            </div>
-            <div class="eo-value" id="president-eo-value">—</div>
-          </div>
-          <div class="metrics-statement" style="margin: 1rem 0 0.5rem; font-size: 0.9rem; opacity: 0.8;">
-            These are the top 3 issues that got Trump elected:
-          </div>
-          <div class="metrics" id="president-metrics">
-            <div class="metric">
-              <div class="metric-label">Overall approval</div>
-              <div class="metric-value" id="president-approval">—</div>
-              <div class="metric-change" id="president-approval-change"></div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">Economy</div>
-              <div class="metric-value" id="president-economy">—</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">Inflation</div>
-              <div class="metric-value" id="president-inflation">—</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">Immigration</div>
-              <div class="metric-value" id="president-immigration">—</div>
-            </div>
-          </div>
-          <div class="sources" id="president-sources"></div>
-        </div>
-      </section>
-
-      <section class="route" data-route="house">
-        <div class="section-header">
-          <h2>House</h2>
-          <p>Members ranked by share of votes aligned with broadly supported policies.</p>
-          <div class="section-count" id="house-count">Showing 0 of 0 entries</div>
-        </div>
-        <div class="filter-bar" id="house-filters">
-          <form id="house-search" class="inline-search">
-            <input type="text" id="house-input-name" placeholder="Name" aria-label="House name" />
-            <input type="text" id="house-input-zip" placeholder="ZIP" aria-label="House ZIP" />
-            <button type="submit">Search</button>
-          </form>
-          <label>Party
-            <select id="house-party">
-              <option value="all">All</option>
-              <option value="D">Democrat</option>
-              <option value="R">Republican</option>
-              <option value="I">Independent</option>
-            </select>
-          </label>
-          <label>Sort
-            <select id="house-sort">
-              <option value="name">Alphabetical</option>
-              <option value="align-desc">Alignment high → low</option>
-              <option value="align-asc">Alignment low → high</option>
-            </select>
-          </label>
-        </div>
-        <div class="grid" id="house-grid"></div>
-      </section>
-
-      <section class="route" data-route="senate">
-        <div class="section-header">
-          <h2>Senate</h2>
-          <p>Members ranked by share of votes aligned with broadly supported policies.</p>
-          <div class="section-count" id="senate-count">Showing 0 of 0 entries</div>
-        </div>
-        <div class="filter-bar" id="senate-filters">
-          <form id="senate-search" class="inline-search">
-            <input type="text" id="senate-input-name" placeholder="Name" aria-label="Senate name" />
-            <input type="text" id="senate-input-zip" placeholder="ZIP" aria-label="Senate ZIP" />
-            <button type="submit">Search</button>
-          </form>
-          <label>Party
-            <select id="senate-party">
-              <option value="all">All</option>
-              <option value="D">Democrat</option>
-              <option value="R">Republican</option>
-              <option value="I">Independent</option>
-            </select>
-          </label>
-          <label>Sort
-            <select id="senate-sort">
-              <option value="name">Alphabetical</option>
-              <option value="align-desc">Alignment high → low</option>
-              <option value="align-asc">Alignment low → high</option>
-            </select>
-          </label>
-        </div>
-        <div class="grid" id="senate-grid"></div>
-      </section>
-
-      <section class="route" data-route="results">
-        <div class="section-header">
-          <h2>Results</h2>
-          <p>Matches across President, House, and Senate.</p>
-        </div>
-        <div class="results-stack">
-          <div class="results-block">
-            <h3>President</h3>
-            <div id="results-president"></div>
-          </div>
-          <div class="results-block">
-            <h3>House</h3>
-            <div class="section-count" id="results-house-count"></div>
-            <div id="results-house" class="grid"></div>
-          </div>
-          <div class="results-block">
-            <h3>Senate</h3>
-            <div class="section-count" id="results-senate-count"></div>
-            <div id="results-senate" class="grid"></div>
-          </div>
-        </div>
-      </section>
-
-      <section class="route" data-route="about">
-        <div class="section-header">
-          <h2>About</h2>
-        </div>
-        <div class="card">
-          <p>Made by Henry Li (pigeonflare@gmail.com)</p>
-          <h3>Introduction</h3>
-          <p>
-            Universal background checks. Strengthened medicare. Legalizing weed. What do these policies have in common? All of them boast 65%+ support among the public. And all of them get shot down in Congress. Politicians point fingers at each other, but agreement on these issues should transcend partisanship. The solution is simple. Let’s shine a light on who’s really responsible for shutting down these common-sense policies, and vote them out. 
-          </p>
-          <h3>Methodology</h3>
-          <p>
-            I compiled a list of common-sense bills from the last 4 years that are widely favorable among Americans (>65%) yet failed to pass Congress. Then, I cross-referenced those with each Congress member's voted-on bills, to produce a final percentage of critical votes where they ultimately aligned themselves with the people. Judging the president is trickier, since they can get their agenda done through Congress or by executive order. Therefore, in addition to a similarly-compiled percentage reflecting the common-sense popularity of executive orders, the president will be judged by a popular vote on how well they addressed the issues that got them elected. 
-          </p>
-          <h3>Data sources</h3>
-          <ul>
-            <li>Congress.gov roll call votes</li>
-            <li>Public polling for issue approvals (e.g., RealClearPolling)</li>
-          </ul>
-        </div>
-      </section>
-    </main>
-
-    <nav class="bottom-nav">
-      <button data-nav="home" class="active" aria-label="Home">
-        <img class="nav-icon" src="/images/icons/home.svg" alt="Home Icon" loading="lazy" />
-        Home
-      </button>
-      <button data-nav="president" aria-label="President">
-        <img class="nav-icon" src="/images/icons/president.svg" alt="President Icon" loading="lazy" />
-        President
-      </button>
-      <button data-nav="house" aria-label="House">
-        <img class="nav-icon" src="/images/icons/house.svg" alt="House Icon" loading="lazy" />
-        House
-      </button>
-      <button data-nav="senate" aria-label="Senate">
-        <img class="nav-icon" src="/images/icons/senate.svg" alt="Senate Icon" loading="lazy" />
-        Senate
-      </button>
-      <button data-nav="about" aria-label="About">
-        <img class="nav-icon" src="/images/icons/about.svg" alt="About Icon" loading="lazy" />
-        About
-      </button>
+  <header class="site-header">
+    <a class="brand" href="/">
+      <img src="/images/logo-header.webp" alt="" width="60" height="30" />
+      <span>Actual Approval</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg>Home</a>
+      <a href="/house"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5M4 9h16M6 12v5M10 12v5M14 12v5M18 12v5M4 20h16" /></svg>House</a>
+      <a href="/senate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2M7 11a5 5 0 0110 0M4 11h16M6 14v4M12 14v4M18 14v4M4 21h16" /></svg>Senate</a>
+      <a href="/president"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM5 20c0-4 3-6 7-6s7 2 7 6" /></svg>President</a>
+      <a href="/vote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v7h16v-7M7 13V4h10v9M3 13h18M10 8l2 2 3-3" /></svg>Vote</a>
     </nav>
-  </div>
+    <button class="theme-button" id="theme-toggle" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 119.5 4a6.5 6.5 0 0010.5 10.5z" /></svg>
+    </button>
+  </header>
 
-  <script src="/app.js"></script>
+  <main id="main" tabindex="-1">
+    <noscript><p class="notice">This site needs JavaScript to show voting records. You can register to vote at <a href="https://vote.gov">vote.gov</a>.</p></noscript>
+  </main>
+
+  <footer class="site-footer">
+    <nav aria-label="Footer">
+      <a href="/about">About and methodology</a>
+      <a href="/vote">Register and vote</a>
+      <a href="https://buymeacoffee.com/pigeonflare" target="_blank" rel="noopener">Buy me a coffee</a>
+    </nav>
+    <p>Not affiliated with any government agency, party or campaign.</p>
+  </footer>
 </body>
 </html>

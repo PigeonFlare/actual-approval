@@ -1,9 +1,9 @@
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const { XMLParser } = require('fast-xml-parser');
-const YAML = require('yaml');
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { XMLParser } from 'fast-xml-parser';
+import YAML from 'yaml';
 
-const dataDir = path.join(__dirname, '..', 'data');
+const dataDir = path.join(import.meta.dirname, '..', 'data');
 const popularBillsFile = path.join(dataDir, 'popular_bills.csv');
 const votesFile = path.join(dataDir, 'votes.json');
 const legislatorsFile = path.join(dataDir, 'legislators-current.yaml');
