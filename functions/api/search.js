@@ -1,82 +1,41 @@
-import { loadRoster, getKVData } from './_data.js';
+import { filterMembers, matchesPresident, MAX_QUERY, search, searchNames } from '../../public/lib/core.js';
+import { endpoint, getCongress, getShard, json, publicMember } from './_data.js';
+import { currentPresident } from './president.js';
 
-export async function onRequest(context) {
-    const { request, env } = context;
-    const KV = env.DATA_KV;
-    const url = new URL(request.url);
-    const name = (url.searchParams.get('name') || '').trim().substring(0, 100);
-    const zip = (url.searchParams.get('zip') || '').trim().substring(0, 5);
+const ERRORS = {
+  'bad-zip': [400, 'ZIP must be 5 digits'],
+  'unknown-zip': [404, 'ZIP not found'],
+  'no-match': [404, 'No matches'],
+};
 
-    try {
-        const [{ house, senate }, president] = await Promise.all([
-            loadRoster(KV),
-            getKVData(KV, 'president_data') // Cached by president.js function
-        ]);
+export const onRequest = endpoint(async (context) => {
+  const params = new URL(context.request.url).searchParams;
+  const name = (params.get('name') || '').trim().slice(0, MAX_QUERY);
+  const zip = (params.get('zip') || '').trim();
+  if (zip && !/^\d{5}$/.test(zip)) return json({ error: ERRORS['bad-zip'][1] }, { status: 400 });
 
-        let houseResults = [...house];
-        let senateResults = [...senate];
-        const presidentResult = president ? [{ ...president, chamber: 'president' }] : [];
+  const data = await getCongress(context);
+  const president = await currentPresident(context).catch(() => null);
+  let result;
+  if (!name && !zip) {
+    result = { house: filterMembers(data, { chamber: 'house' }), senate: filterMembers(data, { chamber: 'senate' }), notes: [] };
+  } else {
+    result = await search(data, zip || name, (prefix) => getShard(context, prefix));
+  }
 
-        if (name) {
-            const term = name.toLowerCase();
-            houseResults = houseResults.filter((m) => (m.name || '').toLowerCase().includes(term));
-            senateResults = senateResults.filter((m) => (m.name || '').toLowerCase().includes(term));
-            if (president && !president.name.toLowerCase().includes(term)) {
-                presidentResult.length = 0;
-            }
-        }
-
-        if (zip) {
-            if (!/^\d{5}$/.test(zip)) {
-                return new Response(JSON.stringify({ error: 'ZIP must be 5 digits' }), { status: 400 });
-            }
-
-            // Load ZIP to district mapping from KV
-            const zipDistrictsRaw = await getKVData(KV, 'us_districts.csv', 'csv');
-            const zipMatch = zipDistrictsRaw?.filter(row => row.zcta === zip);
-
-            if (!zipMatch || zipMatch.length === 0) {
-                return new Response(JSON.stringify({ error: 'ZIP not found' }), { status: 404 });
-            }
-
-            const zipState = zipMatch[0].state_abbr.toUpperCase();
-            const targetDistricts = new Set(zipMatch.map(row => {
-                const cd = row.cd;
-                if (cd === '0' || cd === '00' || cd === 'AL') return `${zipState}-AL`;
-                return `${zipState}-${String(cd).padStart(2, '0')}`;
-            }));
-
-            houseResults = house.filter((m) => {
-                const memberState = (m.state || '').split('-')[0];
-                if (memberState !== zipState) return false;
-
-                // Normalize member state/district for comparison
-                const parts = (m.state || '').split('-');
-                const dist = parts[1] === 'AL' ? 'AL' : String(parts[1] || '').padStart(2, '0');
-                const normalized = `${parts[0]}-${dist}`;
-
-                return targetDistricts.has(normalized);
-            });
-
-            senateResults = senate.filter((m) => (m.state || '').toUpperCase() === zipState).slice(0, 2);
-        }
-
-        if (!houseResults.length && !senateResults.length && !presidentResult.length) {
-            return new Response(JSON.stringify({ error: 'No matches' }), { status: 404 });
-        }
-
-        return new Response(JSON.stringify({
-            president: presidentResult,
-            house: houseResults,
-            senate: senateResults
-        }), {
-            headers: { 'Content-Type': 'application/json' }
-        });
-
-    } catch (err) {
-        return new Response(JSON.stringify({ error: 'Search failed', details: err.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' }
-        });
-    }
-}
+  if (zip && name && !result.error) {
+    const named = new Set(searchNames(data.index, name));
+    result.house = result.house.filter((m) => named.has(m));
+    result.senate = result.senate.filter((m) => named.has(m));
+  }
+  const presidents = president && (!name || matchesPresident(president, name)) ? [{ ...president, chamber: 'president' }] : [];
+  const empty = !result.house.length && !result.senate.length;
+  if (zip && result.error) return json({ error: ERRORS[result.error][1] }, { status: ERRORS[result.error][0] });
+  if (empty && !presidents.length && !result.notes.length) return json({ error: 'No matches' }, { status: 404 });
+  return json({
+    president: presidents,
+    house: result.house.map((m) => publicMember(data, m)),
+    senate: result.senate.map((m) => publicMember(data, m)),
+    notes: result.notes,
+  });
+});

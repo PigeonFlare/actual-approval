@@ -1,0 +1,26 @@
+{
+  "checked": "2026-12-26",
+  "note": "General elections are computed from the statutory rule (2 U.S.C. 7), so they never need editing. List only special elections and primaries here. Set tentative to true until an election office has confirmed the date.",
+  "elections": [
+    {
+      "id": "mn-senate-special-2027",
+      "name": "Minnesota U.S. Senate special election",
+      "short": "Minnesota Senate special",
+      "date": "2027-11-02",
+      "states": ["MN"],
+      "tentative": true,
+      "detail": "Fills the rest of Amy Klobuchar's term. The primary is expected on August 10, 2027. The date becomes official once the seat is vacant and the Secretary of State issues notice.",
+      "source": "https://www.revisor.mn.gov/statutes/cite/204D.28"
+    },
+    {
+      "id": "super-tuesday-2028",
+      "name": "Super Tuesday presidential primaries",
+      "short": "Super Tuesday",
+      "date": "2028-03-07",
+      "states": [],
+      "tentative": true,
+      "detail": "The largest group of states is expected to hold presidential primaries on this day. Your state's primary may be on another date.",
+      "source": "https://www.usa.gov/when-to-vote"
+    }
+  ]
+}

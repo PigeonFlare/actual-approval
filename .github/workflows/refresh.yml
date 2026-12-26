@@ -1,0 +1,52 @@
+name: Refresh members and votes
+
+# Publishes data only, to the live-data branch. It never touches main or deploys code.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-live-data
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Start from the last published data
+        run: |
+          if git fetch --depth=1 origin live-data; then
+            git worktree add live FETCH_HEAD
+            cp live/votes.json data/votes.json
+          else
+            git worktree add --detach live
+          fi
+      - run: npm run refresh
+      - name: Publish if anything changed
+        run: |
+          if [ "$(node scripts/should_publish.js public/data/congress.json live/congress.json)" != "true" ]; then
+            echo "No changes"
+            exit 0
+          fi
+          cd live
+          git checkout --orphan publish
+          git rm -rfq --cached .
+          cp ../public/data/congress.json ../data/votes.json .
+          git add -f congress.json votes.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The tag stops Cloudflare from building a preview of this data-only branch.
+          git commit -qm "[CF-Pages-Skip] Update members and votes"
+          git push -f origin publish:live-data
