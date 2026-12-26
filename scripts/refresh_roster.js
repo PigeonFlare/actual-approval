@@ -1,4 +1,4 @@
-// Downloads the current members of Congress into data/roster.json, then run: npm run build
+// Downloads the current members of Congress into data/roster.json, then run: npm run build (npm run refresh does everything)
 import fs from 'node:fs/promises';
 import { districtCode, hasVotingMembers, normalize } from '../public/lib/core.js';
 
@@ -22,7 +22,7 @@ async function download() {
   throw new Error('Every roster source failed. data/roster.json is unchanged.');
 }
 
-const roster = { updatedAt: new Date().toISOString().slice(0, 10), house: [], senate: [] };
+const roster = { updatedAt: new Date().toISOString(), house: [], senate: [] };
 for (const { id, name, terms } of await download()) {
   const term = terms.at(-1);
   if (!hasVotingMembers(term.state)) continue;

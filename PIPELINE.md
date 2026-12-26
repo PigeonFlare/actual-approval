@@ -23,7 +23,7 @@ This static build ships UI only. Wire a backend service to populate real data.
 
 4. Legislator roster
 
-- `npm run refresh:roster` downloads the current House and Senate into `data/roster.json` and rebuilds `public/data/`. An incomplete download never replaces the existing file.
+- `npm run refresh` downloads the current House and Senate into `data/roster.json` and rebuilds `public/data/`. An incomplete download never replaces the existing file.
 
 5. Alignment scoring (server, live optional)
 

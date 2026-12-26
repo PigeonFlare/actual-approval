@@ -54,7 +54,7 @@ app.use((req, res, next) => {
   next();
 });
 
-for (const name of ['stats', 'president', 'house', 'senate', 'bills', 'search']) {
+for (const name of ['congress', 'stats', 'president', 'house', 'senate', 'bills', 'search']) {
   const { onRequest } = await import(`./functions/api/${name}.js`);
   app.all(`/api/${name}`, async (req, res) => {
     const request = new Request(new URL(req.originalUrl, 'http://localhost'), { method: req.method });

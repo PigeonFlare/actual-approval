@@ -175,6 +175,8 @@ summary { padding: 0.75rem 0 0; font-weight: 500; font-size: 0.9375rem; cursor: 
 .record small { display: block; color: var(--muted); font-size: 0.8125rem; }
 .position { flex: none; font-weight: 600; color: var(--muted); }
 .position.yea { color: var(--link); } .position.nay { color: var(--error); }
+.checked { margin-top: 1.5rem; }
+.bills .checked { margin: 0.4rem 0 0; }
 .more { display: flex; margin: 1.5rem auto 0; }
 .after-results { margin-top: 2rem; font-weight: 600; }
 .president-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; }

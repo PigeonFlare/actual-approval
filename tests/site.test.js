@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { buildIndex, lookupZip, parseQuery, search, shardFor } from '../public/lib/core.js';
 import { calendarFile, generalElectionDate, timeUntil, upcomingElections } from '../public/lib/elections.js';
 import { buildAll, buildZipShards, parseCSV } from '../scripts/build_data.js';
+import { chooseVotes } from '../scripts/refresh_votes.js';
 import { app } from '../server.js';
 
 const readJSON = (path) => JSON.parse(fs.readFileSync(new URL(`../public/data/${path}`, import.meta.url)));
@@ -45,13 +46,25 @@ test('queries are classified', () => {
 });
 
 test('name search handles accents, titles, order, nicknames and typos', async () => {
-  assert.ok(names(await run('velazquez')).some((n) => /Vel[aá]zquez/.test(n)));
-  assert.ok(names(await run('Sen. Cruz')).includes('Ted Cruz'));
-  assert.ok(names(await run('pelosi nancy')).includes('Nancy Pelosi'));
-  assert.ok(names(await run('peloci')).includes('Nancy Pelosi'));
-  assert.equal((await run('zzzzqqq')).error, 'no-match');
-  assert.equal((await run('<script>')).error, 'no-match');
-  assert.equal((await run('🗳️')).error, 'no-match');
+  // Fixed names, so an election result can't break the tests.
+  const people = ['Nydia M. Velázquez', 'Ted Cruz', 'Nancy Pelosi', 'Bernard Sanders'].map((name) => ({ name, chamber: 'house', state: 'CA-01', party: 'I' }));
+  people[3].aka = 'Bernie';
+  const find = async (q) => search({ members: people, index: buildIndex(people) }, q);
+  assert.deepEqual(names(await find('velazquez')), ['Nydia M. Velázquez']);
+  assert.deepEqual(names(await find('Sen. Cruz')), ['Ted Cruz']);
+  assert.deepEqual(names(await find('pelosi nancy')), ['Nancy Pelosi']);
+  assert.deepEqual(names(await find('peloci')), ['Nancy Pelosi']);
+  assert.deepEqual(names(await find('bernie')), ['Bernard Sanders']);
+  for (const q of ['zzzzqqq', '<script>', '🗳️']) assert.equal((await find(q)).error, 'no-match');
+});
+
+test('the right vote is chosen for each chamber', () => {
+  const vote = (chamber, rollNumber, date, text) => ({ text, recordedVotes: { recordedVote: { chamber, rollNumber, date, congress: 118, sessionNumber: 2 } } });
+  const pick = (...actions) => chooseVotes(actions).map((v) => v.id);
+  assert.deepEqual(pick(vote('House', 344, '2024-07-10T19:00:00Z', 'On motion to recommit Failed'), vote('House', 345, '2024-07-10T20:00:00Z', 'On passage Passed by recorded vote')), ['118-2-345-house']);
+  assert.deepEqual(pick(vote('Senate', 326, '2024-12-18T00:00:00Z', 'Cloture on the motion to proceed to the measure invoked'), vote('Senate', 338, '2024-12-21T00:00:00Z', 'Passed Senate without amendment'), vote('Senate', 333, '2024-12-20T00:00:00Z', 'Amendment SA 1 not agreed to')), ['118-2-338-senate']);
+  assert.deepEqual(pick(vote('Senate', 1, '2024-01-01T00:00:00Z', 'Amendment SA 1 agreed to')), []);
+  assert.deepEqual(pick({ text: 'Introduced in House' }), []);
 });
 
 test('ZIP search covers split, unmapped, territory and unknown ZIPs', async () => {
@@ -133,7 +146,8 @@ test('the API keeps its contract and fails cleanly', async () => {
   assert.equal((await get('/api/house'))[1][0].votes.total >= 0, true);
   assert.equal((await get('/api/senate'))[1].length, congress.members.filter((m) => m.chamber === 'senate').length);
   assert.equal((await get('/api/bills'))[1][0].support_percent, 68);
-  assert.equal((await get('/api/stats'))[1].billsTracked, 13);
+  assert.equal((await get('/api/stats'))[1].billsTracked, congress.bills.length);
+  assert.equal((await get('/api/congress'))[1].members.length > 490, true);
   assert.equal((await get('/api/search?zip=95135'))[0], 200);
   assert.equal((await get('/api/search?zip=12'))[0], 400);
   assert.equal((await get('/api/search?zip=951351'))[0], 400);

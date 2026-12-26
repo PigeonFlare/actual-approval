@@ -73,7 +73,7 @@ let retryAt = 0;
 /** Serve what we have at once and refresh behind it. Only the very first request ever waits. */
 export async function currentPresident({ env, waitUntil }) {
   const KV = env.DATA_KV;
-  const ttl = (Number(env.PRESIDENT_CACHE_TTL_HOURS) || 6) * 3600 * 1000;
+  const ttl = (Number(env.PRESIDENT_CACHE_TTL_HOURS) || 1) * 3600 * 1000;
   const isFresh = (p) => p?.updatedAt && Date.now() - Date.parse(p.updatedAt) < ttl;
   if (!isFresh(memory)) memory = (await readSaved(KV)) || memory;
   if (!isFresh(memory) && !refreshing && Date.now() >= retryAt) {

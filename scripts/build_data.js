@@ -43,7 +43,6 @@ export function buildCongress({ roster, votes, billRows }) {
     return {
       name: b['Bill Title'],
       description: b['Short Description'],
-      year: b['Last Vote Year'],
       support: Number.isFinite(support) && support >= 0 && support <= 100 ? support : null,
       source: safeUrl(b.Source),
     };
@@ -55,10 +54,16 @@ export function buildCongress({ roster, votes, billRows }) {
     for (const [id, vote] of Object.entries(votes[chamber] || {})) {
       const bill = billIndex.get(vote.bill?.['Bill Title']);
       if (bill === undefined) { console.warn(`Skipping roll call ${id}: its bill is not in popular_bills.csv`); continue; }
-      rollCalls.push({ id, bill, chamber });
+      rollCalls.push({ id, bill, chamber, date: vote.date, url: safeUrl(vote.url) });
       positions.push(vote.positions || {});
     }
   }
+
+  // The year shown is when a tracked vote last happened. A bill with no floor vote has none.
+  bills.forEach((bill, i) => {
+    const dates = rollCalls.filter((r) => r.bill === i).map((r) => r.date).sort();
+    bill.year = dates.at(-1)?.slice(0, 4) ?? null;
+  });
 
   const members = ['house', 'senate'].flatMap((chamber) => (roster[chamber] || []).map((m) => {
     const record = positions.map((p) => {

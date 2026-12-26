@@ -17,12 +17,14 @@ The site is static files plus a few Cloudflare Pages functions.
 | --- | --- |
 | `npm start` | Run the site at http://localhost:3000 |
 | `npm run build` | Rebuild `public/data/` after changing `data/` |
-| `npm run refresh:roster` | Download the current members of Congress, then rebuild |
+| `npm run refresh` | Download current members and votes, then rebuild |
 | `npm test` | Check search, dates, links, data and the API |
 
 ## Keeping it current
 
-- **Roster:** run `npm run refresh:roster` after a new Congress is sworn in, a special election or a resignation.
+- **Members and votes:** `.github/workflows/refresh.yml` checks official sources every hour and publishes to the `live-data` branch. The site picks that up within about 10 minutes, with no deploy. If it is unavailable, the site uses the copy in `public/data/`. The home, House and Senate pages show when data was last checked. GitHub can pause scheduled workflows in a public repository after 60 days without activity; if the date stops moving, re-enable the workflow in the Actions tab.
+- **Approval ratings:** refreshed hourly by the site itself.
+- **Tracked bills:** add a row to `data/popular_bills.csv` with its Congress number. Its votes are found automatically. Use `Only Roll Call` when a later vote was on a different version of the bill.
 - **Elections:** general elections are computed and never need editing. Add special elections and primaries to `data/elections.json`. Past ones disappear by themselves.
 - **Voting links:** `data/voting_links.json` comes from the National Association of Secretaries of State. Registration always goes through vote.gov.
 - **Districts:** `data/us_districts.csv` must be replaced when states redraw their maps.

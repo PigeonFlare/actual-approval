@@ -206,7 +206,7 @@ const POSITIONS = { Y: 'Yea', N: 'Nay', P: 'Present', '-': 'Not voting' };
 export function votingRecord(data, member) {
   return data.rollCalls.flatMap((roll, i) => {
     const position = POSITIONS[member.record[i]];
-    return position ? [{ bill: data.bills[roll.bill], chamber: roll.chamber, position }] : [];
+    return position ? [{ bill: data.bills[roll.bill], roll, position }] : [];
   });
 }
 

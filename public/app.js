@@ -3,7 +3,7 @@ import {
   buildIndex, districtLabel, filterMembers, hasVotingMembers, matchesPresident, parseQuery, placeName, search, searchNames,
   shardFor, STATES, votingRecord, MAX_QUERY,
 } from './lib/core.js';
-import { formatDate, timeUntil, upcomingElections } from './lib/elections.js';
+import { formatDate, localISODate, timeUntil, upcomingElections } from './lib/elections.js';
 import { savedState, votePage } from './lib/vote.js';
 
 const main = document.getElementById('main');
@@ -12,7 +12,8 @@ const session = storage('sessionStorage');
 const PAGE_SIZE = 40;
 const PRESIDENT = { name: 'Donald J. Trump' };
 
-const loadCongress = () => getJSON('/data/congress.json').then((data) => {
+// Live data first. If that is slow or down, use the copy deployed with the site.
+const loadCongress = () => getJSON('/api/congress', { tries: 1, timeout: 4000 }).catch(() => getJSON('/data/congress.json')).then((data) => {
   data.index ||= buildIndex(data.members);
   return data;
 });
@@ -32,8 +33,8 @@ function memberCard(member, data) {
   const details = member.total > 0 && h('details', {
     ontoggle: () => {
       if (list.childElementCount) return; // Built on first open, so long lists stay light.
-      list.append(...votingRecord(data, member).map(({ bill, position }) => h('li', {},
-        h('span', {}, bill.description, h('small', {}, `${bill.name}, ${bill.year}`)),
+      list.append(...votingRecord(data, member).map(({ bill, roll, position }) => h('li', {},
+        h('span', {}, bill.description, h('small', {}, `${bill.name}, `, roll.url ? external(roll.url, formatDate(roll.date)) : formatDate(roll.date))),
         h('b', { class: `position ${position === 'Yea' ? 'yea' : position === 'Nay' ? 'nay' : ''}` }, position))));
     },
   }, h('summary', {}, 'Voting record'), list);
@@ -69,6 +70,11 @@ function memberGrid(members, data) {
   more.addEventListener('click', grow);
   grow();
   return [grid, more];
+}
+
+function checkedNote(data) {
+  const date = new Date(data.rosterUpdated);
+  return !Number.isNaN(date.getTime()) && h('p', { class: 'fine-print checked' }, `Members and votes last checked ${formatDate(localISODate(date))}.`);
 }
 
 /* ---------- Search box ---------- */
@@ -162,9 +168,10 @@ async function homePage() {
         h('a', { class: 'button quiet', href: '/vote?path=registered' }, 'I’m already registered'))),
     h('section', { class: 'bills' },
       h('h2', {}, 'The bills behind the scores'),
+      checkedNote(data),
       h('p', { class: 'lede' }, 'Each has at least 65% public support in the poll linked beside it.'),
       h('ul', { class: 'bill-list' }, bills.map((bill) => h('li', {},
-        h('div', {}, h('h3', {}, bill.description), h('p', {}, `${bill.name}, ${bill.year}`)),
+        h('div', {}, h('h3', {}, bill.description), h('p', {}, bill.year ? `${bill.name}, last vote ${bill.year}` : `${bill.name}, no recorded floor vote yet`)),
         h('div', { class: 'support' },
           h('strong', {}, bill.support === null ? '—' : `${bill.support}%`),
           h('div', { class: 'meter', 'aria-hidden': 'true' }, meterFill((bill.support ?? 0) / 100))),
@@ -216,7 +223,7 @@ function chamberPage(chamber) {
         select('state', 'State', [['all', 'All states'], ...Object.entries(STATES).filter(([code]) => hasVotingMembers(code))]),
         select('party', 'Party', [['all', 'All parties'], ...Object.entries(PARTIES)]),
         select('sort', 'Sort by', [['name', 'Last name'], ['state', 'State'], ['align-desc', 'Highest alignment'], ['align-asc', 'Lowest alignment']])),
-      count, results);
+      count, results, checkedNote(data));
   };
 }
 
@@ -280,8 +287,8 @@ async function aboutPage() {
     h('p', {}, 'I compiled a list of common-sense bills from the last 4 years that are widely favorable among Americans (>65%) yet failed to pass Congress. Then, I cross-referenced those with each Congress member’s voted-on bills, to produce a final percentage of critical votes where they ultimately aligned themselves with the people. Judging the president is trickier, since they can get their agenda done through Congress or by executive order. Therefore, in addition to a similarly-compiled percentage reflecting the common-sense popularity of executive orders, the president will be judged by a popular vote on how well they addressed the issues that got them elected.'),
     h('p', {}, 'A missed vote counts toward a member’s total. Members with no tracked votes are left out of the average.'),
     h('h2', {}, 'Data sources'),
-    h('ul', {}, h('li', {}, 'House Clerk and Senate roll call votes'), h('li', {}, 'Public polling for issue approvals (e.g., RealClearPolling)'),
-      h('li', {}, 'The unitedstates/congress-legislators project for current members', data?.rosterUpdated ? `, last updated ${formatDate(data.rosterUpdated)}` : ''),
+    h('ul', {}, h('li', {}, 'Official House and Senate roll calls, found through each bill’s record on govinfo.gov. When a bill passed a chamber, the passage vote counts. Otherwise the last vote to advance it does.'), h('li', {}, 'Public polling for issue approvals (e.g., RealClearPolling)'),
+      h('li', {}, 'The unitedstates/congress-legislators project for current members', data?.rosterUpdated ? `, last checked ${formatDate(localISODate(new Date(data.rosterUpdated)))}` : ''),
       h('li', {}, 'Vote.gov, USA.gov and the National Association of Secretaries of State for voting information')));
 }
 

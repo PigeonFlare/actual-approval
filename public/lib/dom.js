@@ -27,18 +27,18 @@ export function storage(name) {
 const pending = new Map();
 
 /** Fetch JSON once, with a timeout and two retries. Failures are not remembered. */
-export function getJSON(url) {
+export function getJSON(url, { tries = 3, timeout = 12000 } = {}) {
   if (!pending.has(url)) {
-    const load = attempt(url, 3);
+    const load = attempt(url, tries, timeout);
     pending.set(url, load);
     load.catch(() => pending.delete(url));
   }
   return pending.get(url);
 }
 
-async function attempt(url, tries) {
+async function attempt(url, tries, timeout) {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 12000);
+  const timer = setTimeout(() => abort.abort(), timeout);
   try {
     const res = await fetch(url, { signal: abort.signal });
     // Unknown paths return index.html with a 200, so the type matters too.
@@ -49,7 +49,7 @@ async function attempt(url, tries) {
   } catch (err) {
     if (tries <= 1 || err.final) throw err;
     await new Promise((resolve) => setTimeout(resolve, (4 - tries) * 600 + Math.random() * 400));
-    return attempt(url, tries - 1);
+    return attempt(url, tries - 1, timeout);
   } finally {
     clearTimeout(timer);
   }
