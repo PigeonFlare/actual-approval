@@ -16,7 +16,7 @@ The site is static files plus a few Cloudflare Pages functions.
 | Command | What it does |
 | --- | --- |
 | `npm start` | Run the site at http://localhost:3000 |
-| `npm run build` | Rebuild `public/data/` after changing `data/` |
+| `npm run build` | Rebuild `public/data/` and version tags. Run after changing `data/` or anything in `public/` |
 | `npm run refresh` | Download current members and votes, then rebuild |
 | `npm test` | Check search, dates, links, data and the API |
 

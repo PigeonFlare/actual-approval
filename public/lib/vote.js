@@ -1,6 +1,6 @@
-import { h, external, getJSON, storage } from './dom.js';
-import { STATES, TERRITORIES, placeName, parseQuery, lookupZip, shardFor } from './core.js';
-import { appliesTo, calendarFile, formatDate, timeUntil, upcomingElections } from './elections.js';
+import { h, external, getJSON, storage } from './dom.js?v=fbcc8ff55d';
+import { STATES, TERRITORIES, placeName, parseQuery, lookupZip, shardFor } from './core.js?v=fbcc8ff55d';
+import { appliesTo, calendarFile, formatDate, timeUntil, upcomingElections } from './elections.js?v=fbcc8ff55d';
 
 const local = storage('localStorage');
 export const isPlace = (code) => Boolean(code) && (code in STATES || code in TERRITORIES);
