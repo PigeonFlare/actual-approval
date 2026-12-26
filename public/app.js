@@ -1,10 +1,10 @@
-import { h, external, getJSON, pct, storage } from './lib/dom.js';
+import { h, external, getJSON, pct, storage } from './lib/dom.js?v=fbcc8ff55d';
 import {
   buildIndex, districtLabel, filterMembers, hasVotingMembers, matchesPresident, parseQuery, placeName, search, searchNames,
   shardFor, STATES, votingRecord, MAX_QUERY,
-} from './lib/core.js';
-import { formatDate, localISODate, timeUntil, upcomingElections } from './lib/elections.js';
-import { savedState, votePage } from './lib/vote.js';
+} from './lib/core.js?v=fbcc8ff55d';
+import { formatDate, localISODate, timeUntil, upcomingElections } from './lib/elections.js?v=fbcc8ff55d';
+import { savedState, votePage } from './lib/vote.js?v=fbcc8ff55d';
 
 const main = document.getElementById('main');
 const local = storage('localStorage');

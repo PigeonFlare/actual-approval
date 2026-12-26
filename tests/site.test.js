@@ -5,6 +5,7 @@ import { buildIndex, lookupZip, parseQuery, search, shardFor } from '../public/l
 import { calendarFile, generalElectionDate, timeUntil, upcomingElections } from '../public/lib/elections.js';
 import { buildAll, buildZipShards, parseCSV } from '../scripts/build_data.js';
 import { chooseVotes } from '../scripts/refresh_votes.js';
+import { versionedFiles } from '../scripts/version_assets.js';
 import { app } from '../server.js';
 
 const readJSON = (path) => JSON.parse(fs.readFileSync(new URL(`../public/data/${path}`, import.meta.url)));
@@ -24,6 +25,12 @@ after(() => server.close());
 test('published data matches the source files', async () => {
   for (const [name, value] of Object.entries(await buildAll())) {
     assert.deepEqual(readJSON(name), JSON.parse(JSON.stringify(value)), `${name} is stale. Run npm run build`);
+  }
+});
+
+test('every script and stylesheet reference carries the current version', async () => {
+  for (const [name, text] of Object.entries(await versionedFiles())) {
+    assert.equal(fs.readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf-8'), text, `${name} is out of date. Run npm run build`);
   }
 });
 
