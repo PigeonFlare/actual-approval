@@ -17,11 +17,7 @@
   "dependencies": {
     "dotenv": "^16.6.1",
     "express": "^5.2.1",
-    "express-rate-limit": "^8.2.1",
-    "fast-xml-parser": "^5.3.3",
-    "helmet": "^8.1.0",
-    "yaml": "^2.6.1",
-    "zipcodes": "^8.0.0"
+    "fast-xml-parser": "^5.3.3"
   },
   "devDependencies": {
     "wrangler": "^4.54.0"
