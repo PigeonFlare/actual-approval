@@ -1,11 +1,19 @@
-// Usage: node scripts/should_publish.js <new congress.json> <published congress.json>
-// Prints "true" when members, votes or bills changed, or when a day has passed since the last publish.
 import fs from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { validateCongress } from './build_data.js';
 
-const [fresh, published] = process.argv.slice(2).map((file) => {
-  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); } catch { return null; }
-});
-if (!fresh) throw new Error('The new data is missing or invalid');
-const content = (data) => JSON.stringify({ ...data, rosterUpdated: null });
-const age = Date.parse(fresh.rosterUpdated) - Date.parse(published?.rosterUpdated);
-console.log(!published || content(fresh) !== content(published) || !(age < 23 * 3600 * 1000));
+export function shouldPublish(fresh, published) {
+  validateCongress(fresh);
+  validateCongress(published);
+  const { rosterUpdated: now, ...current } = fresh;
+  const { rosterUpdated: then, ...previous } = published;
+  const age = Date.parse(now) - Date.parse(then);
+  if (age < 0) throw new Error('Refusing to publish an older roster');
+  return age >= 23 * 3600 * 1000 || !isDeepStrictEqual(current, previous);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
+  console.log(shouldPublish(read(process.argv[2]), read(process.argv[3])));
+}
