@@ -2,3 +2,7 @@ node_modules
 .env
 .cache
 .DS_Store
+
+# Local logs and generated output
+*.log
+house_output.json
