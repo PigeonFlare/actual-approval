@@ -37,6 +37,18 @@ const safeUrl = (url) => (/^https:\/\//.test(url || '') ? url : null);
 
 const CODES = { yea: 'Y', yes: 'Y', aye: 'Y', nay: 'N', no: 'N', present: 'P', 'not voting': '-' };
 
+function score(record) {
+  const total = record.replaceAll('.', '').length;
+  const yes = record.split('Y').length - 1;
+  return { yes, total, alignment: total ? yes / total : null };
+}
+
+function average(members) {
+  const scored = members.filter((m) => m.total);
+  if (!scored.length) throw new Error('No members with tracked votes');
+  return scored.reduce((sum, m) => sum + m.alignment, 0) / scored.length;
+}
+
 export function buildCongress({ roster, votes, billRows }) {
   const bills = billRows.map((b) => {
     const support = Number.parseInt(b['Public Support %'], 10);
@@ -48,19 +60,35 @@ export function buildCongress({ roster, votes, billRows }) {
     };
   });
   const billIndex = new Map(bills.map((b, i) => [b.name, i]));
+  if (!billRows.length || billIndex.size !== bills.length || bills.some((b) => !b.name)) {
+    throw new Error('Each tracked bill needs a unique title');
+  }
   const rollCalls = [];
   const positions = [];
   for (const chamber of ['house', 'senate']) {
     for (const [id, vote] of Object.entries(votes[chamber] || {})) {
       const bill = billIndex.get(vote.bill?.['Bill Title']);
-      if (bill === undefined) { console.warn(`Skipping roll call ${id}: its bill is not in popular_bills.csv`); continue; }
+      if (bill === undefined) throw new Error(`Untracked roll call: ${id}`);
+      const row = billRows[bill];
+      if (id.split('-')[0] !== row.Congress || !id.endsWith(`-${chamber}`) ||
+          (row['Only Roll Call'] && row['Only Roll Call'] !== id)) {
+        throw new Error(`Roll call ${id} does not match ${bills[bill].name}`);
+      }
+      const entries = Object.values(vote.positions || {});
+      if (entries.length < (chamber === 'house' ? 400 : 90) ||
+          entries.some((v) => !Object.hasOwn(CODES, String(v).toLowerCase()))) {
+        throw new Error(`Incomplete or unknown positions in ${id}`);
+      }
       rollCalls.push({ id, bill, chamber, date: vote.date, url: safeUrl(vote.url) });
-      positions.push(vote.positions || {});
+      positions.push(vote.positions);
     }
   }
 
-  // The year shown is when a tracked vote last happened. A bill with no floor vote has none.
   bills.forEach((bill, i) => {
+    const pin = billRows[i]['Only Roll Call'];
+    if (pin && !rollCalls.some((roll) => roll.id === pin && roll.bill === i)) {
+      throw new Error(`Missing pinned roll call ${pin} for ${bill.name}`);
+    }
     const dates = rollCalls.filter((r) => r.bill === i).map((r) => r.date).sort();
     bill.year = dates.at(-1)?.slice(0, 4) ?? null;
   });
@@ -68,18 +96,15 @@ export function buildCongress({ roster, votes, billRows }) {
   const members = ['house', 'senate'].flatMap((chamber) => (roster[chamber] || []).map((m) => {
     const record = positions.map((p) => {
       const position = p[m.id] ?? (m.lis ? p[`LIS:${m.lis}`] : undefined);
-      return position === undefined ? '.' : CODES[String(position).toLowerCase()] ?? '-';
+      return position === undefined ? '.' : CODES[String(position).toLowerCase()];
     }).join('');
-    const total = record.replaceAll('.', '').length;
-    const yes = record.split('Y').length - 1;
     return {
       id: m.id, name: m.name, last: m.last, aka: m.aka, party: m.party, state: m.state, chamber, upIn: m.upIn,
-      yes, total, alignment: total ? yes / total : null, record,
+      ...score(record), record,
     };
   }));
 
-  const scored = members.filter((m) => m.total);
-  const mean = scored.length ? scored.reduce((sum, m) => sum + m.alignment, 0) / scored.length : null;
+  const mean = average(members);
   return {
     rosterUpdated: roster.updatedAt || null,
     stats: { billsTracked: bills.length, averageAlignment: mean, congressAlignment: mean },
@@ -122,17 +147,42 @@ export function buildVote({ elections, links }) {
   };
 }
 
+export function validateCongress(congress) {
+  if (!Number.isFinite(Date.parse(congress.rosterUpdated))) throw new Error('Invalid roster date');
+  const house = congress.members.filter((m) => m.chamber === 'house').length;
+  const senate = congress.members.filter((m) => m.chamber === 'senate').length;
+  const ids = new Set(congress.members.map((m) => m.id));
+  if (ids.size !== congress.members.length || !congress.members.every((m) => m.id && m.name)) {
+    throw new Error('Duplicate or missing member identity');
+  }
+  if (house + senate !== ids.size || house < 400 || house > 435 || senate < 90 || senate > 100) throw new Error(`Implausible roster: ${house} House, ${senate} Senate`);
+  if (!congress.bills.length || !congress.rollCalls.length) throw new Error('No bills or roll calls to publish');
+  if (new Set(congress.rollCalls.map((r) => r.id)).size !== congress.rollCalls.length ||
+      congress.stats.billsTracked !== congress.bills.length ||
+      congress.rollCalls.some((r) => !congress.bills[r.bill] || !r.id || !r.url || !r.date)) {
+    throw new Error('Missing bill or roll call details');
+  }
+  for (const member of congress.members) {
+    const { record, total, yes, alignment } = member;
+    const expected = score(record);
+    if (record.length !== congress.rollCalls.length || /[^YNP.\-]/.test(record) ||
+        total !== expected.total || yes !== expected.yes || alignment !== expected.alignment) {
+      throw new Error(`Invalid voting record for ${member.id}`);
+    }
+  }
+  const mean = average(congress.members);
+  if (congress.stats.averageAlignment !== mean || congress.stats.congressAlignment !== mean) {
+    throw new Error('Invalid average alignment');
+  }
+}
+
 export async function buildAll() {
   const read = (file) => fs.readFile(path.join(root, 'data', file), 'utf-8');
   const [roster, votes, bills, zips, elections, links] = await Promise.all(
     ['roster.json', 'votes.json', 'popular_bills.csv', 'us_districts.csv', 'elections.json', 'voting_links.json'].map(read),
   );
   const congress = buildCongress({ roster: JSON.parse(roster), votes: JSON.parse(votes), billRows: parseCSV(bills) });
-  const house = congress.members.filter((m) => m.chamber === 'house').length;
-  const senate = congress.members.length - house;
-  // A truncated download must never replace good data.
-  if (house < 400 || house > 435 || senate < 90 || senate > 100) throw new Error(`Implausible roster: ${house} House, ${senate} Senate`);
-  if (!congress.bills.length || !congress.rollCalls.length) throw new Error('No bills or roll calls to publish');
+  validateCongress(congress);
 
   const files = {
     'congress.json': congress,

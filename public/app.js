@@ -1,10 +1,10 @@
-import { h, external, getJSON, pct, storage } from './lib/dom.js?v=fbcc8ff55d';
+import { h, external, getJSON, pct, storage } from './lib/dom.js?v=7bfe4ad355';
 import {
   buildIndex, districtLabel, filterMembers, hasVotingMembers, matchesPresident, parseQuery, placeName, search, searchNames,
   shardFor, STATES, votingRecord, MAX_QUERY,
-} from './lib/core.js?v=fbcc8ff55d';
-import { formatDate, localISODate, timeUntil, upcomingElections } from './lib/elections.js?v=fbcc8ff55d';
-import { savedState, votePage } from './lib/vote.js?v=fbcc8ff55d';
+} from './lib/core.js?v=7bfe4ad355';
+import { formatDate, localISODate, timeUntil, upcomingElections } from './lib/elections.js?v=7bfe4ad355';
+import { savedState, votePage } from './lib/vote.js?v=7bfe4ad355';
 
 const main = document.getElementById('main');
 const local = storage('localStorage');
@@ -284,10 +284,11 @@ async function aboutPage() {
     h('h2', {}, 'Introduction'),
     h('p', {}, 'Universal background checks. Strengthened medicare. Legalizing weed. What do these policies have in common? All of them boast 65%+ support among the public. And all of them get shot down in Congress. Politicians point fingers at each other, but agreement on these issues should transcend partisanship. The solution is simple. Let’s shine a light on who’s really responsible for shutting down these common-sense policies, and vote them out.'),
     h('h2', {}, 'Methodology'),
-    h('p', {}, 'I compiled a list of common-sense bills from the last 4 years that are widely favorable among Americans (>65%) yet failed to pass Congress. Then, I cross-referenced those with each Congress member’s voted-on bills, to produce a final percentage of critical votes where they ultimately aligned themselves with the people. Judging the president is trickier, since they can get their agenda done through Congress or by executive order. Therefore, in addition to a similarly-compiled percentage reflecting the common-sense popularity of executive orders, the president will be judged by a popular vote on how well they addressed the issues that got them elected.'),
-    h('p', {}, 'A missed vote counts toward a member’s total. Members with no tracked votes are left out of the average.'),
+    h('p', {}, 'I track bills tied to policies with more than 65% support in public polls. The score shows how often a member voted yes on those bills. The poll percentages don’t give any vote extra weight.'),
+    h('p', {}, 'For each chamber, I use the latest passage vote or, if there isn’t one, the latest qualifying cloture vote. When a bill changes substantially, I use the vote on the version that matches the policy. For example, the paid leave score uses House roll call 385 from 2021.'),
+    h('p', {}, 'A member who voted yes three times in five recorded votes scores 60%. Present and missed votes count toward the total. Each member with a voting record counts equally in the average. The president’s ratings come from polls and are separate from congressional scores.'),
     h('h2', {}, 'Data sources'),
-    h('ul', {}, h('li', {}, 'Official House and Senate roll calls, found through each bill’s record on govinfo.gov. When a bill passed a chamber, the passage vote counts. Otherwise the last vote to advance it does.'), h('li', {}, 'Public polling for issue approvals (e.g., RealClearPolling)'),
+    h('ul', {}, h('li', {}, 'House and Senate roll calls from each bill’s history on GovInfo.'), h('li', {}, 'Public polling for issue approvals (e.g., RealClearPolling)'),
       h('li', {}, 'The unitedstates/congress-legislators project for current members', data?.rosterUpdated ? `, last checked ${formatDate(localISODate(new Date(data.rosterUpdated)))}` : ''),
       h('li', {}, 'Vote.gov, USA.gov and the National Association of Secretaries of State for voting information')));
 }

@@ -13,6 +13,8 @@ The site is static files plus a few Cloudflare Pages functions.
 
 ## Commands
 
+Install the locked dependencies with `npm ci`. See [Congressional scores](PIPELINE.md) for roll call selection, scoring and publication history.
+
 | Command | What it does |
 | --- | --- |
 | `npm start` | Run the site at http://localhost:3000 |

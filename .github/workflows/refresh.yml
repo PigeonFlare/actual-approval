@@ -27,26 +27,23 @@ jobs:
       - run: npm ci --omit=dev --ignore-scripts
       - name: Start from the last published data
         run: |
-          if git fetch --depth=1 origin live-data; then
-            git worktree add live FETCH_HEAD
-            cp live/votes.json data/votes.json
-          else
-            git worktree add --detach live
-          fi
+          git fetch --depth=1 origin refs/heads/live-data
+          git worktree add --detach live FETCH_HEAD
+          cp live/votes.json data/votes.json
       - run: npm run refresh
       - name: Publish if anything changed
+        shell: bash
         run: |
-          if [ "$(node scripts/should_publish.js public/data/congress.json live/congress.json)" != "true" ]; then
-            echo "No changes"
-            exit 0
-          fi
+          decision=$(node scripts/should_publish.js public/data/congress.json live/congress.json)
+          case "$decision" in
+            false) echo "No changes"; exit 0 ;;
+            true) ;;
+            *) echo "Unexpected publish decision" >&2; exit 1 ;;
+          esac
+          cp public/data/congress.json data/votes.json live/
           cd live
-          git checkout --orphan publish
-          git rm -rfq --cached .
-          cp ../public/data/congress.json ../data/votes.json .
-          git add -f congress.json votes.json
+          git add -- congress.json votes.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          # The tag stops Cloudflare from building a preview of this data-only branch.
-          git commit -qm "[CF-Pages-Skip] Update members and votes"
-          git push -f origin publish:live-data
+          git commit -m "[CF-Pages-Skip] Refresh members and votes" -m "Source: $GITHUB_SHA"
+          git push origin HEAD:refs/heads/live-data
